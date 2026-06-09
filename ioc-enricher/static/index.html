@@ -1,0 +1,1158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IOC Enrichment Tool</title>
+  <style>
+    /* ── design tokens ──────────────────────────────────────────────────── */
+    :root {
+      --bg:               #0d1117;
+      --bg-card:          #161b22;
+      --bg-card-alt:      #1c2129;
+      --bg-input:         #0d1117;
+      --border:           #30363d;
+      --border-muted:     #21262d;
+      --text:             #c9d1d9;
+      --text-muted:       #8b949e;
+      --text-subtle:      #6e7681;
+      --accent:           #58a6ff;
+      --accent-hover:     #79bfff;
+
+      --malicious:        #f85149;
+      --malicious-dim:    rgba(248, 81, 73, 0.12);
+      --malicious-border: rgba(248, 81, 73, 0.35);
+      --suspicious:       #e3b341;
+      --suspicious-dim:   rgba(227, 179, 65, 0.12);
+      --suspicious-border:rgba(227, 179, 65, 0.35);
+      --benign:           #3fb950;
+      --benign-dim:       rgba(63, 185, 80, 0.12);
+      --benign-border:    rgba(63, 185, 80, 0.35);
+      --unknown:          #8b949e;
+      --unknown-dim:      rgba(139, 148, 158, 0.08);
+      --unknown-border:   rgba(139, 148, 158, 0.25);
+
+      --font-ui:    -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      --font-mono:  "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      --radius:     6px;
+      --radius-lg:  10px;
+    }
+
+    /* ── reset & base ───────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: var(--font-ui);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+
+    a { color: var(--accent); text-decoration: none; }
+    code, .mono { font-family: var(--font-mono); }
+
+    .hidden { display: none !important; }
+
+    /* ── layout ─────────────────────────────────────────────────────────── */
+    .page {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 0 20px 60px;
+    }
+
+    /* ── header ─────────────────────────────────────────────────────────── */
+    .site-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 0 32px;
+      border-bottom: 1px solid var(--border-muted);
+      margin-bottom: 36px;
+    }
+
+    .logo-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .logo-icon {
+      width: 38px;
+      height: 38px;
+      background: linear-gradient(135deg, #1f6feb 0%, #388bfd 100%);
+      border-radius: var(--radius);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .logo-icon svg { width: 22px; height: 22px; fill: #fff; }
+
+    .logo-text h1 {
+      font-size: 18px;
+      font-weight: 700;
+      color: #e6edf3;
+      letter-spacing: -0.3px;
+    }
+
+    .logo-text p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    .mode-pill {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      padding: 3px 10px;
+      border-radius: 20px;
+      text-transform: uppercase;
+    }
+
+    .mode-pill.live   { background: var(--benign-dim);  color: var(--benign);  border: 1px solid var(--benign-border); }
+    .mode-pill.demo   { background: var(--suspicious-dim); color: var(--suspicious); border: 1px solid var(--suspicious-border); }
+
+    /* ── search card ─────────────────────────────────────────────────────── */
+    .search-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+
+    .search-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 10px;
+    }
+
+    .search-row {
+      display: flex;
+      gap: 10px;
+    }
+
+    #ioc-input {
+      flex: 1;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      padding: 10px 14px;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    #ioc-input::placeholder { color: var(--text-subtle); }
+
+    #ioc-input:focus { border-color: var(--accent); }
+
+    #ioc-input.invalid { border-color: var(--malicious); }
+
+    .btn-analyze {
+      background: #238636;
+      border: 1px solid rgba(240,246,252,.1);
+      border-radius: var(--radius);
+      color: #fff;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 22px;
+      white-space: nowrap;
+      transition: background 0.15s, opacity 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .btn-analyze:hover:not(:disabled) { background: #2ea043; }
+    .btn-analyze:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-analyze svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+    .search-hints {
+      margin-top: 10px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .hint-chip {
+      font-size: 11px;
+      color: var(--text-subtle);
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-muted);
+      border-radius: 4px;
+      padding: 2px 8px;
+    }
+
+    .ioc-type-hint {
+      font-size: 11px;
+      color: var(--accent);
+      margin-top: 6px;
+      min-height: 16px;
+      font-family: var(--font-mono);
+    }
+
+    /* ── loading ─────────────────────────────────────────────────────────── */
+    .loading-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 40px 24px;
+      text-align: center;
+      margin-bottom: 28px;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loading-text {
+      color: var(--text-muted);
+      font-size: 14px;
+    }
+
+    .loading-sources {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+
+    .loading-source {
+      font-size: 12px;
+      color: var(--text-subtle);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .loading-source::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    .loading-source:nth-child(2)::before { animation-delay: 0.2s; }
+    .loading-source:nth-child(3)::before { animation-delay: 0.4s; }
+    .loading-source:nth-child(4)::before { animation-delay: 0.6s; }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.3; transform: scale(0.8); }
+      50%       { opacity: 1;   transform: scale(1); }
+    }
+
+    /* ── error banner ────────────────────────────────────────────────────── */
+    .error-banner {
+      background: var(--malicious-dim);
+      border: 1px solid var(--malicious-border);
+      border-radius: var(--radius);
+      color: var(--malicious);
+      padding: 12px 16px;
+      font-size: 13px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .error-banner svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; }
+
+    /* ── report header ───────────────────────────────────────────────────── */
+    .report-header {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px 24px;
+      margin-bottom: 16px;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .report-meta { display: flex; gap: 32px; flex-wrap: wrap; }
+
+    .meta-item { display: flex; flex-direction: column; gap: 3px; }
+    .meta-label { font-size: 11px; color: var(--text-subtle); text-transform: uppercase; letter-spacing: 0.5px; }
+    .meta-value { font-size: 14px; color: var(--text); }
+    .meta-value.ioc  { font-family: var(--font-mono); color: #e6edf3; font-size: 15px; }
+
+    .demo-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 3px 10px;
+      border-radius: 20px;
+      background: var(--suspicious-dim);
+      color: var(--suspicious);
+      border: 1px solid var(--suspicious-border);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      align-self: flex-start;
+    }
+
+    /* ── source cards ────────────────────────────────────────────────────── */
+    .source-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 650px) { .source-grid { grid-template-columns: 1fr; } }
+
+    .source-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    /* verdict-coloured left border */
+    .source-card.v-malicious  { border-left: 3px solid var(--malicious); }
+    .source-card.v-suspicious { border-left: 3px solid var(--suspicious); }
+    .source-card.v-benign     { border-left: 3px solid var(--benign); }
+    .source-card.v-unknown, .source-card.v-skipped, .source-card.v-error
+                              { border-left: 3px solid var(--border); }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 13px 16px;
+      cursor: pointer;
+      user-select: none;
+      background: var(--bg-card-alt);
+      border-bottom: 1px solid var(--border-muted);
+      transition: background 0.1s;
+    }
+
+    .card-header:hover { background: #1c2129; }
+
+    .card-header-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .source-icon {
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .source-name {
+      font-weight: 600;
+      font-size: 13px;
+      color: #e6edf3;
+    }
+
+    .verdict-badge {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      text-transform: uppercase;
+    }
+
+    .badge-malicious  { background: var(--malicious-dim);  color: var(--malicious);  border: 1px solid var(--malicious-border); }
+    .badge-suspicious { background: var(--suspicious-dim); color: var(--suspicious); border: 1px solid var(--suspicious-border); }
+    .badge-benign     { background: var(--benign-dim);     color: var(--benign);     border: 1px solid var(--benign-border); }
+    .badge-unknown, .badge-skipped, .badge-error
+                      { background: var(--unknown-dim);    color: var(--unknown);    border: 1px solid var(--unknown-border); }
+
+    .card-chevron {
+      color: var(--text-subtle);
+      transition: transform 0.2s;
+      flex-shrink: 0;
+    }
+
+    .card-chevron svg { width: 14px; height: 14px; display: block; }
+    .card-collapsed .card-chevron { transform: rotate(-90deg); }
+
+    .card-body {
+      padding: 16px;
+      overflow: hidden;
+      transition: max-height 0.25s ease, opacity 0.2s;
+    }
+
+    .card-collapsed .card-body { display: none; }
+
+    /* ── field list ──────────────────────────────────────────────────────── */
+    .fields { display: grid; gap: 5px; }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 8px;
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .field-key { color: var(--text-muted); }
+    .field-val { color: var(--text); font-family: var(--font-mono); font-size: 12.5px; word-break: break-all; }
+
+    /* ── stat boxes ──────────────────────────────────────────────────────── */
+    .stat-row {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .stat-box {
+      flex: 1;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-muted);
+      border-radius: var(--radius);
+      padding: 10px 14px;
+      text-align: center;
+    }
+
+    .stat-val {
+      font-size: 22px;
+      font-weight: 700;
+      font-family: var(--font-mono);
+      line-height: 1;
+      margin-bottom: 4px;
+    }
+
+    .stat-label { font-size: 11px; color: var(--text-subtle); }
+
+    .stat-malicious .stat-val { color: var(--malicious); }
+    .stat-suspicious .stat-val { color: var(--suspicious); }
+    .stat-benign .stat-val    { color: var(--benign); }
+
+    /* ── port badges ─────────────────────────────────────────────────────── */
+    .port-section { margin-bottom: 14px; }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--text-subtle);
+      margin-bottom: 7px;
+    }
+
+    .port-list { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    .port-tag {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 4px;
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-muted);
+      color: var(--text);
+    }
+
+    .port-tag.suspicious { background: var(--suspicious-dim); border-color: var(--suspicious-border); color: var(--suspicious); }
+
+    /* ── services table ──────────────────────────────────────────────────── */
+    .services-wrap { margin-top: 14px; overflow-x: auto; }
+
+    .svc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .svc-table th {
+      text-align: left;
+      padding: 5px 8px;
+      color: var(--text-subtle);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-size: 10.5px;
+      border-bottom: 1px solid var(--border-muted);
+    }
+
+    .svc-table td {
+      padding: 5px 8px;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      border-bottom: 1px solid var(--border-muted);
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .svc-table tr:last-child td { border-bottom: none; }
+
+    /* ── pulse list ──────────────────────────────────────────────────────── */
+    .pulse-list { display: grid; gap: 8px; margin-top: 14px; }
+
+    .pulse-item {
+      background: var(--bg-card-alt);
+      border: 1px solid var(--border-muted);
+      border-radius: var(--radius);
+      padding: 8px 12px;
+    }
+
+    .pulse-name {
+      font-size: 13px;
+      color: var(--text);
+      margin-bottom: 5px;
+    }
+
+    .pulse-tags { display: flex; flex-wrap: wrap; gap: 5px; }
+
+    .tag {
+      font-size: 10.5px;
+      padding: 1px 7px;
+      border-radius: 3px;
+      background: rgba(88, 166, 255, 0.1);
+      color: var(--accent);
+      border: 1px solid rgba(88, 166, 255, 0.2);
+      font-family: var(--font-mono);
+    }
+
+    /* ── skip / error body ───────────────────────────────────────────────── */
+    .skip-msg, .source-error-msg {
+      font-size: 13px;
+      color: var(--text-subtle);
+      font-style: italic;
+    }
+
+    .source-error-msg { color: var(--malicious); }
+
+    /* ── summary table ───────────────────────────────────────────────────── */
+    .summary-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+
+    .summary-card-title {
+      padding: 12px 20px;
+      font-size: 12px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--text-muted);
+      background: var(--bg-card-alt);
+      border-bottom: 1px solid var(--border-muted);
+    }
+
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .summary-table th {
+      text-align: left;
+      padding: 8px 20px;
+      font-size: 11px;
+      color: var(--text-subtle);
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: var(--bg-card-alt);
+      border-bottom: 1px solid var(--border-muted);
+    }
+
+    .summary-table td {
+      padding: 10px 20px;
+      font-size: 13px;
+      border-bottom: 1px solid var(--border-muted);
+    }
+
+    .summary-table tr:last-child td { border-bottom: none; }
+    .summary-table .src-name { font-weight: 600; color: #e6edf3; }
+    .summary-table .signal { font-family: var(--font-mono); font-size: 12px; color: var(--text-muted); }
+
+    /* ── verdict banner ──────────────────────────────────────────────────── */
+    .verdict-banner {
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      margin-bottom: 20px;
+      display: flex;
+      align-items: flex-start;
+      gap: 20px;
+    }
+
+    .verdict-banner.v-malicious  { background: var(--malicious-dim);  border: 1px solid var(--malicious-border); }
+    .verdict-banner.v-suspicious { background: var(--suspicious-dim); border: 1px solid var(--suspicious-border); }
+    .verdict-banner.v-benign     { background: var(--benign-dim);     border: 1px solid var(--benign-border); }
+    .verdict-banner.v-unknown    { background: var(--unknown-dim);    border: 1px solid var(--unknown-border); }
+
+    .verdict-icon { font-size: 32px; line-height: 1; flex-shrink: 0; }
+
+    .verdict-body {}
+
+    .verdict-label {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+
+    .verdict-banner.v-malicious  .verdict-label { color: var(--malicious); }
+    .verdict-banner.v-suspicious .verdict-label { color: var(--suspicious); }
+    .verdict-banner.v-benign     .verdict-label { color: var(--benign); }
+    .verdict-banner.v-unknown    .verdict-label { color: var(--unknown); }
+
+    .verdict-reasoning {
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    /* ── download button ─────────────────────────────────────────────────── */
+    .download-row {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 12px;
+    }
+
+    .btn-download {
+      background: transparent;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 13px;
+      padding: 8px 16px;
+      transition: border-color 0.15s, color 0.15s;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .btn-download:hover { border-color: var(--accent); color: var(--accent); }
+    .btn-download svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+
+    /* ── footer ──────────────────────────────────────────────────────────── */
+    .site-footer {
+      border-top: 1px solid var(--border-muted);
+      padding: 20px 0;
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+  </style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ── header ── -->
+  <header class="site-header">
+    <div class="logo-row">
+      <div class="logo-icon">
+        <!-- shield icon -->
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2L3 7v5c0 5.25 3.75 10.15 9 11.35C17.25 22.15 21 17.25 21 12V7L12 2z"/>
+        </svg>
+      </div>
+      <div class="logo-text">
+        <h1>IOC Enrichment Tool</h1>
+        <p>Cyber Threat Intelligence Platform</p>
+      </div>
+    </div>
+    <div id="mode-pill" class="mode-pill live hidden">LIVE</div>
+  </header>
+
+  <!-- ── search card ── -->
+  <div class="search-card">
+    <span class="search-label">Indicator of Compromise (IOC)</span>
+    <div class="search-row">
+      <input
+        type="text"
+        id="ioc-input"
+        placeholder="8.8.8.8  ·  d41d8cd98f00b204e9800998ecf8427e  ·  SHA1  ·  SHA256"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+        onkeydown="if(event.key==='Enter') analyze()"
+        oninput="onIOCInput(this.value)"
+      />
+      <button class="btn-analyze" id="analyze-btn" onclick="analyze()">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        Analyze
+      </button>
+    </div>
+    <div class="ioc-type-hint" id="ioc-type-hint"></div>
+    <div class="search-hints">
+      <span class="hint-chip">IPv4 address</span>
+      <span class="hint-chip">MD5 (32 hex chars)</span>
+      <span class="hint-chip">SHA1 (40 hex chars)</span>
+      <span class="hint-chip">SHA256 (64 hex chars)</span>
+    </div>
+  </div>
+
+  <!-- ── loading ── -->
+  <div id="loading-section" class="hidden">
+    <div class="loading-card">
+      <div class="spinner"></div>
+      <p class="loading-text">Querying threat intelligence sources&hellip;</p>
+      <div class="loading-sources">
+        <span class="loading-source">VirusTotal</span>
+        <span class="loading-source">AbuseIPDB</span>
+        <span class="loading-source">Shodan</span>
+        <span class="loading-source">AlienVault OTX</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── error ── -->
+  <div id="error-section" class="error-banner hidden">
+    <svg viewBox="0 0 16 16" fill="currentColor">
+      <path d="M8 1a7 7 0 100 14A7 7 0 008 1zm.75 3.75a.75.75 0 00-1.5 0v3.5a.75.75 0 001.5 0v-3.5zm-.75 6.5a.875.875 0 100-1.75.875.875 0 000 1.75z"/>
+    </svg>
+    <span id="error-msg"></span>
+  </div>
+
+  <!-- ── results ── -->
+  <div id="results-section" class="hidden">
+    <div id="report-header" class="report-header"></div>
+    <div id="source-cards" class="source-grid"></div>
+    <div id="summary-section"></div>
+    <div id="verdict-section"></div>
+    <div class="download-row">
+      <button class="btn-download" onclick="downloadReport()">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Download Report (.md)
+      </button>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    IOC Enrichment Tool &mdash; VirusTotal · AbuseIPDB · Shodan · AlienVault OTX
+  </footer>
+</div>
+
+<script>
+  // ── state ──────────────────────────────────────────────────────────────────
+  let reportData   = null;
+  let isMockMode   = false;
+
+  const SUSPICIOUS_PORTS = new Set([4444, 1337, 31337, 6666, 6667, 6668, 9001, 9050, 12345, 54321]);
+
+  // ── boot: check mode ──────────────────────────────────────────────────────
+  (async () => {
+    try {
+      const r = await fetch('/health');
+      const d = await r.json();
+      isMockMode = d.mock_mode;
+      const pill = document.getElementById('mode-pill');
+      pill.classList.remove('hidden');
+      if (d.mock_mode) {
+        pill.textContent = 'DEMO MODE';
+        pill.classList.replace('live', 'demo');
+      } else {
+        pill.textContent = 'LIVE';
+      }
+    } catch {}
+  })();
+
+  // ── IOC type hint ──────────────────────────────────────────────────────────
+  function onIOCInput(val) {
+    const hint = document.getElementById('ioc-type-hint');
+    const input = document.getElementById('ioc-input');
+    input.classList.remove('invalid');
+    const t = detectTypeLabel(val.trim());
+    hint.textContent = t ? `Detected: ${t}` : '';
+  }
+
+  function detectTypeLabel(val) {
+    if (!val) return '';
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(val)) {
+      const parts = val.split('.').map(Number);
+      if (parts.every(n => n >= 0 && n <= 255)) return 'IPv4 address';
+    }
+    if (/^[a-fA-F0-9]+$/.test(val)) {
+      if (val.length === 32)  return 'MD5 hash';
+      if (val.length === 40)  return 'SHA1 hash';
+      if (val.length === 64)  return 'SHA256 hash';
+    }
+    return '';
+  }
+
+  // ── analyze ────────────────────────────────────────────────────────────────
+  async function analyze() {
+    const ioc = document.getElementById('ioc-input').value.trim();
+    if (!ioc) return;
+
+    setLoading(true);
+    hideError();
+    hideResults();
+
+    try {
+      const res = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ioc }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || `Server error ${res.status}`);
+      }
+
+      reportData = data;
+      renderReport(data);
+    } catch (err) {
+      showError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ── state helpers ──────────────────────────────────────────────────────────
+  function setLoading(on) {
+    document.getElementById('loading-section').classList.toggle('hidden', !on);
+    document.getElementById('analyze-btn').disabled = on;
+  }
+
+  function hideError()   { document.getElementById('error-section').classList.add('hidden'); }
+  function hideResults() { document.getElementById('results-section').classList.add('hidden'); }
+
+  function showError(msg) {
+    const el = document.getElementById('error-section');
+    el.classList.remove('hidden');
+    document.getElementById('error-msg').textContent = msg;
+  }
+
+  // ── render ─────────────────────────────────────────────────────────────────
+  function renderReport(d) {
+    renderReportHeader(d);
+    renderSourceCards(d);
+    renderSummaryTable(d);
+    renderVerdict(d);
+    document.getElementById('results-section').classList.remove('hidden');
+  }
+
+  function renderReportHeader(d) {
+    document.getElementById('report-header').innerHTML = `
+      <div class="report-meta">
+        <div class="meta-item">
+          <span class="meta-label">IOC</span>
+          <span class="meta-value ioc mono">${esc(d.ioc)}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Type</span>
+          <span class="meta-value">${esc(d.ioc_type)}</span>
+        </div>
+        <div class="meta-item">
+          <span class="meta-label">Scan Time</span>
+          <span class="meta-value">${esc(d.scan_time)}</span>
+        </div>
+      </div>
+      ${d.mock_mode ? '<span class="demo-tag">Demo Data</span>' : ''}
+    `;
+  }
+
+  function renderSourceCards(d) {
+    const grid = document.getElementById('source-cards');
+    grid.innerHTML = '';
+    d.results.forEach(r => grid.appendChild(buildCard(r, d.ioc_type)));
+  }
+
+  function buildCard(r, iocType) {
+    const vClass = r.skipped ? 'v-skipped' : !r.success ? 'v-error' : `v-${r.verdict.toLowerCase()}`;
+    const card = document.createElement('div');
+    card.className = `source-card ${vClass}`;
+
+    const badgeClass = r.skipped ? 'badge-skipped' : !r.success ? 'badge-error' : `badge-${r.verdict.toLowerCase()}`;
+    const badgeLabel = r.skipped ? 'SKIPPED' : !r.success ? 'ERROR' : r.verdict;
+
+    card.innerHTML = `
+      <div class="card-header" onclick="toggleCard(this)">
+        <div class="card-header-left">
+          <span class="source-icon">${sourceIcon(r.source)}</span>
+          <span class="source-name">${esc(r.source)}</span>
+          <span class="verdict-badge ${badgeClass}">${badgeLabel}</span>
+        </div>
+        <span class="card-chevron">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="4 6 8 10 12 6"/>
+          </svg>
+        </span>
+      </div>
+      <div class="card-body">${buildBody(r, iocType)}</div>
+    `;
+    return card;
+  }
+
+  function toggleCard(header) {
+    header.closest('.source-card').classList.toggle('card-collapsed');
+  }
+
+  function buildBody(r, iocType) {
+    if (r.skipped) return `<p class="skip-msg">${esc(r.key_signal || 'Source not applicable for this IOC type.')}</p>`;
+    if (!r.success) return `<p class="source-error-msg">Error: ${esc(r.error || 'Unknown error')}</p>`;
+
+    switch (r.source) {
+      case 'VirusTotal':    return vtBody(r.data, iocType);
+      case 'AbuseIPDB':     return abuseBody(r.data);
+      case 'Shodan':        return shodanBody(r.data);
+      case 'AlienVault OTX': return otxBody(r.data);
+      default: return `<p class="skip-msg">No renderer for this source.</p>`;
+    }
+  }
+
+  // ── VirusTotal ──
+  function vtBody(d, iocType) {
+    const mal = d.malicious || 0;
+    const tot = d.total || 0;
+    const rate = tot > 0 ? ((mal / tot) * 100).toFixed(1) : '0.0';
+    const sc = mal >= 5 ? 'stat-malicious' : mal >= 1 ? 'stat-suspicious' : 'stat-benign';
+
+    const ipFields = [
+      ['Country',       d.country],
+      ['AS Owner',      d.as_owner],
+      ['Network',       d.network],
+      ['Last Analysis', d.last_analysis_date],
+    ];
+
+    const hashFields = [
+      ['File Name',    d.meaningful_name],
+      ['File Type',    d.type_description],
+      ['Size',         d.size != null ? Number(d.size).toLocaleString() + ' bytes' : 'N/A'],
+      ['MD5',          d.md5],
+      ['SHA1',         d.sha1],
+      ['SHA256',       d.sha256],
+      ['First Seen',   d.first_submission_date],
+      ['Last Analysis',d.last_analysis_date],
+    ];
+
+    const fields = iocType === 'IPv4' ? ipFields : hashFields;
+
+    return `
+      <div class="stat-row">
+        <div class="stat-box ${sc}">
+          <div class="stat-val">${mal}/${tot}</div>
+          <div class="stat-label">engines flagged</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val">${rate}%</div>
+          <div class="stat-label">detection rate</div>
+        </div>
+      </div>
+      <div class="fields">${fields.map(([k,v]) => fieldRow(k, v)).join('')}</div>
+    `;
+  }
+
+  // ── AbuseIPDB ──
+  function abuseBody(d) {
+    const score = d.confidence_score || 0;
+    const sc = score >= 75 ? 'stat-malicious' : score >= 25 ? 'stat-suspicious' : 'stat-benign';
+
+    const fields = [
+      ['ISP',              d.isp],
+      ['Usage Type',       d.usage_type],
+      ['Domain',           d.domain],
+      ['Country',          `${d.country_name || ''} (${d.country_code || '?'})`],
+      ['Total Reports',    d.total_reports != null ? String(d.total_reports) : 'N/A'],
+      ['Distinct Reporters', d.num_distinct_users != null ? String(d.num_distinct_users) : 'N/A'],
+      ['Last Reported',    d.last_reported_at || 'Never'],
+      ['Whitelisted',      d.is_whitelisted ? 'Yes' : 'No'],
+      ['Tor Exit Node',    d.is_tor ? '⚠ Yes' : 'No'],
+    ];
+
+    return `
+      <div class="stat-row">
+        <div class="stat-box ${sc}">
+          <div class="stat-val">${score}%</div>
+          <div class="stat-label">abuse confidence</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-val">${d.total_reports || 0}</div>
+          <div class="stat-label">total reports</div>
+        </div>
+      </div>
+      <div class="fields">${fields.map(([k,v]) => fieldRow(k, v)).join('')}</div>
+    `;
+  }
+
+  // ── Shodan ──
+  function shodanBody(d) {
+    const ports = d.ports || [];
+    const portTags = ports.length
+      ? ports.map(p => `<span class="port-tag${SUSPICIOUS_PORTS.has(p) ? ' suspicious' : ''}">${p}</span>`).join('')
+      : '<span style="color:var(--text-subtle);font-size:12px">None detected</span>';
+
+    const fields = [
+      ['Organization', d.org],
+      ['Country',      d.country_name],
+      ['ISP',          d.isp],
+      ['OS',           d.os || 'Unknown'],
+      ['Hostnames',    (d.hostnames||[]).join(', ') || 'None'],
+      ['Tags',         (d.tags||[]).join(', ') || 'None'],
+      ['CVEs',         (d.vulns||[]).join(', ') || 'None'],
+    ];
+
+    const services = d.services || [];
+    const svcHtml = services.length ? `
+      <div class="services-wrap">
+        <div class="section-title" style="margin-top:14px">Services</div>
+        <table class="svc-table">
+          <thead><tr><th>Port</th><th>Proto</th><th>Module</th><th>Banner</th></tr></thead>
+          <tbody>
+            ${services.map(s => `<tr>
+              <td>${s.port || ''}</td>
+              <td>${s.transport || 'tcp'}</td>
+              <td>${esc(s.module || '')}</td>
+              <td>${esc((s.banner || '').replace(/\n/g,' ').substring(0,70))}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    ` : '';
+
+    return `
+      <div class="port-section">
+        <div class="section-title">Open Ports (${ports.length})</div>
+        <div class="port-list">${portTags}</div>
+      </div>
+      <div class="fields">${fields.map(([k,v]) => fieldRow(k, v)).join('')}</div>
+      ${svcHtml}
+    `;
+  }
+
+  // ── OTX ──
+  function otxBody(d) {
+    const count = d.pulse_count || 0;
+    const sc = count >= 10 ? 'stat-malicious' : count >= 3 ? 'stat-suspicious' : count >= 1 ? 'stat-suspicious' : 'stat-benign';
+    const families = (d.malware_families||[]).join(', ') || 'None identified';
+    const tags     = (d.all_tags||[]).slice(0,10).join(', ') || 'None';
+
+    const pulses = d.pulses || [];
+    const pulseHtml = pulses.length ? `
+      <div class="section-title" style="margin-top:14px">Recent Pulses</div>
+      <div class="pulse-list">
+        ${pulses.map(p => `
+          <div class="pulse-item">
+            <div class="pulse-name">${esc(p.name || '')}</div>
+            <div class="pulse-tags">${(p.tags||[]).map(t=>`<span class="tag">${esc(t)}</span>`).join('')}</div>
+          </div>
+        `).join('')}
+      </div>
+    ` : '';
+
+    return `
+      <div class="stat-row">
+        <div class="stat-box ${sc}">
+          <div class="stat-val">${count}</div>
+          <div class="stat-label">OTX pulses</div>
+        </div>
+      </div>
+      <div class="fields">
+        ${fieldRow('Malware Families', families)}
+        ${fieldRow('Threat Tags', tags)}
+        ${fieldRow('Reputation Score', d.reputation != null ? String(d.reputation) : 'N/A')}
+      </div>
+      ${pulseHtml}
+    `;
+  }
+
+  // ── summary table ──
+  function renderSummaryTable(d) {
+    const rows = d.results.map(r => {
+      const status = r.skipped ? 'SKIPPED' : (!r.success ? 'ERROR' : 'OK');
+      const statusCls = r.skipped ? 'badge-skipped' : (!r.success ? 'badge-error' : 'badge-benign');
+      const verdict = (r.skipped || !r.success) ? '—' : r.verdict;
+      const vCls = (r.skipped || !r.success) ? '' : `badge-${r.verdict.toLowerCase()}`;
+
+      return `<tr>
+        <td class="src-name">${sourceIcon(r.source)}&nbsp; ${esc(r.source)}</td>
+        <td><span class="verdict-badge ${statusCls}">${status}</span></td>
+        <td>${verdict !== '—' ? `<span class="verdict-badge ${vCls}">${verdict}</span>` : '<span style="color:var(--text-subtle)">—</span>'}</td>
+        <td class="signal">${esc(r.key_signal || '')}</td>
+      </tr>`;
+    }).join('');
+
+    document.getElementById('summary-section').innerHTML = `
+      <div class="summary-card">
+        <div class="summary-card-title">Query Summary</div>
+        <table class="summary-table">
+          <thead><tr><th>Source</th><th>Status</th><th>Verdict</th><th>Key Signal</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  // ── verdict banner ──
+  function renderVerdict(d) {
+    const v = d.final_verdict;
+    const vClass = `v-${v.toLowerCase()}`;
+    const icons = { MALICIOUS: '🔴', SUSPICIOUS: '🟡', BENIGN: '🟢', UNKNOWN: '⚪' };
+
+    document.getElementById('verdict-section').innerHTML = `
+      <div class="verdict-banner ${vClass}">
+        <div class="verdict-icon">${icons[v] || '⚪'}</div>
+        <div class="verdict-body">
+          <div class="verdict-label">Final Verdict: ${v}</div>
+          <div class="verdict-reasoning">${esc(d.reasoning)}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  // ── download ──
+  function downloadReport() {
+    if (!reportData?.report_markdown) return;
+    const blob = new Blob([reportData.report_markdown], { type: 'text/markdown' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    const ts   = new Date().toISOString().slice(0,10).replace(/-/g,'');
+    a.href     = url;
+    a.download = `report_${reportData.ioc}_${ts}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ── helpers ────────────────────────────────────────────────────────────────
+  function esc(str) {
+    return String(str ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function fieldRow(key, val) {
+    return `<div class="field-row">
+      <span class="field-key">${esc(key)}</span>
+      <span class="field-val">${esc(val ?? 'N/A')}</span>
+    </div>`;
+  }
+
+  function sourceIcon(name) {
+    const icons = {
+      'VirusTotal': '🔬',
+      'AbuseIPDB': '🛡️',
+      'Shodan': '🌐',
+      'AlienVault OTX': '👁️',
+    };
+    return icons[name] || '🔍';
+  }
+</script>
+</body>
+</html>

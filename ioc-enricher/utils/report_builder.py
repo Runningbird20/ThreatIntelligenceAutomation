@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
@@ -224,7 +223,6 @@ def _render_error(result: APIResult) -> Panel:
 # ── layout helpers ────────────────────────────────────────────────────────────
 
 class _Stacked:
-    """Minimal renderable that stacks multiple renderables vertically."""
     def __init__(self, *items):
         self.items = items
 
@@ -277,7 +275,6 @@ def print_report(
 ) -> None:
     final_verdict, reasoning = calculate_final_verdict(results)
 
-    # Header
     header_tbl = Table(show_header=False, box=None, padding=(0, 2))
     header_tbl.add_column("k", style="bold dim")
     header_tbl.add_column("v", style="bold white")
@@ -287,7 +284,6 @@ def print_report(
     console.print(Panel(header_tbl, title="[bold white]IOC Enrichment Report[/bold white]",
                         border_style="white"))
 
-    # Per-source panels
     result_map = {r.source: r for r in results}
 
     vt = result_map.get("VirusTotal")
@@ -326,10 +322,8 @@ def print_report(
         else:
             console.print(_render_otx(otx))
 
-    # Summary table
     console.print(_summary_table(results, final_verdict))
 
-    # Final verdict banner
     color = _VERDICT_COLOR.get(final_verdict, "white")
     verdict_panel = Panel(
         f"[{color}]{_VERDICT_ICON[final_verdict]}[/{color}]\n\n[italic]{reasoning}[/italic]",
@@ -340,12 +334,10 @@ def print_report(
     console.print(verdict_panel)
 
 
-# ── public: markdown export ───────────────────────────────────────────────────
+# ── markdown helpers ──────────────────────────────────────────────────────────
 
 def _md_verdict_badge(verdict: str) -> str:
-    icons = {"MALICIOUS": "MALICIOUS", "SUSPICIOUS": "SUSPICIOUS",
-             "BENIGN": "BENIGN", "UNKNOWN": "UNKNOWN"}
-    return f"**{icons.get(verdict, verdict)}**"
+    return f"**{verdict}**"
 
 
 def _md_kv(rows: List[Tuple[str, str]]) -> str:
@@ -449,38 +441,35 @@ def _md_otx(result: APIResult) -> str:
     )
 
 
-def export_markdown(
+# ── public: markdown generation ───────────────────────────────────────────────
+
+def generate_markdown(
     ioc: str,
     ioc_type: IOCType,
     results: List[APIResult],
     scan_time: datetime,
-    output_dir: str = "reports",
-) -> Optional[str]:
+) -> str:
+    """Return the full markdown report as a string (does not write to disk)."""
     final_verdict, reasoning = calculate_final_verdict(results)
-    safe_ioc = ioc.replace("/", "_")
-    timestamp = scan_time.strftime("%Y%m%d_%H%M%S")
-    filename = f"report_{safe_ioc}_{timestamp}.md"
-    filepath = Path(output_dir) / filename
-
     result_map = {r.source: r for r in results}
 
     sections = [
-        f"# IOC Enrichment Report",
-        f"",
-        f"| Field | Value |",
-        f"|-------|-------|",
+        "# IOC Enrichment Report",
+        "",
+        "| Field | Value |",
+        "|-------|-------|",
         f"| **IOC** | `{ioc}` |",
         f"| **Type** | {ioc_type.value} |",
         f"| **Scan Time** | {scan_time.strftime('%Y-%m-%d %H:%M:%S UTC')} |",
-        f"",
-        f"---",
-        f"",
+        "",
+        "---",
+        "",
     ]
 
     for source, render_fn in [
-        ("VirusTotal",    lambda r: _md_vt(r, ioc_type)),
-        ("AbuseIPDB",     _md_abuseipdb),
-        ("Shodan",        _md_shodan),
+        ("VirusTotal",     lambda r: _md_vt(r, ioc_type)),
+        ("AbuseIPDB",      _md_abuseipdb),
+        ("Shodan",         _md_shodan),
         ("AlienVault OTX", _md_otx),
     ]:
         r = result_map.get(source)
@@ -493,13 +482,14 @@ def export_markdown(
         else:
             sections.append(render_fn(r) + "\n\n---\n")
 
-    # Summary table
-    summary_rows = ["| Source | Status | Verdict | Key Signal |",
-                    "|--------|--------|---------|------------|"]
+    summary_rows = [
+        "| Source | Status | Verdict | Key Signal |",
+        "|--------|--------|---------|------------|",
+    ]
     for r in results:
         status = "SKIPPED" if r.skipped else ("ERROR" if not r.success else "OK")
         verdict = "—" if (r.skipped or not r.success) else r.verdict
-        signal = r.key_signal if not r.skipped else (r.key_signal or "skipped")
+        signal = r.key_signal or ("skipped" if r.skipped else "")
         summary_rows.append(f"| {r.source} | {status} | {verdict} | {signal} |")
 
     sections.append("## Summary\n")
@@ -507,9 +497,26 @@ def export_markdown(
     sections.append(f"\n## Final Verdict: {final_verdict}\n")
     sections.append(f"**Reasoning:** {reasoning}")
 
+    return "\n".join(sections)
+
+
+def export_markdown(
+    ioc: str,
+    ioc_type: IOCType,
+    results: List[APIResult],
+    scan_time: datetime,
+    output_dir: str = "reports",
+) -> Optional[str]:
+    """Generate markdown and write it to output_dir. Returns the file path."""
+    content = generate_markdown(ioc, ioc_type, results, scan_time)
+    safe_ioc = ioc.replace("/", "_")
+    timestamp = scan_time.strftime("%Y%m%d_%H%M%S")
+    filename = f"report_{safe_ioc}_{timestamp}.md"
+    filepath = Path(output_dir) / filename
+
     try:
         filepath.parent.mkdir(parents=True, exist_ok=True)
-        filepath.write_text("\n".join(sections), encoding="utf-8")
+        filepath.write_text(content, encoding="utf-8")
         return str(filepath)
     except OSError as exc:
         console.print(f"[red]Could not write report: {exc}[/red]")

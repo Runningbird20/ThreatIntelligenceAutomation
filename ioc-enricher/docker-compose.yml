@@ -1,0 +1,22 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Set MOCK_MODE=true to run without real API keys (demo / offline mode).
+      # Override on the command line:  MOCK_MODE=true docker-compose up
+      MOCK_MODE: ${MOCK_MODE:-false}
+    volumes:
+      # Markdown reports persist on the host across container restarts.
+      - ./reports:/app/reports
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c",
+             "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

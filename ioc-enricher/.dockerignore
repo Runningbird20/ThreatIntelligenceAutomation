@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Secrets — never bake API keys into the image
+.env
+
+# Generated reports — mounted as a volume at runtime
+reports/*.md
+
+# Development / IDE
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Git
+.git/
+.gitignore
+
+# Docs (not needed at runtime)
+README.md
